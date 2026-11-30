@@ -1088,7 +1088,7 @@ const views = {
     const withOdds = D.matches.filter(m => m.odds);
     const root = $('div');
     if (!withOdds.length) {
-      root.append($('div', 'card', '<h2>Wettquoten</h2><p class="note">Noch keine Quoten in data.json. Dafür <code>KICKTIPP_EMAIL</code> und <code>KICKTIPP_PASSWORD</code> setzen.</p>'));
+      root.append($('div', 'card', '<h2>Wettquoten</h2><p class="note">Noch keine Quoten in data.json. Dafür <code>ODDS_LEAGUE</code> setzen (Liga-Kürzel von football-data.co.uk, z. B. <code>D1</code>). Quoten erscheinen dort erst einige Tage nach dem Spieltag.</p>'));
       return root;
     }
     const outcome = t => ['h', 'd', 'a'][1 - sign(t)];       // sign 1 = Heimsieg

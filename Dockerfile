@@ -4,7 +4,7 @@ FROM node:24-alpine
 ENV NODE_ENV=production DATA_DIR=/data PORT=8080
 WORKDIR /app
 COPY package.json server.mjs auto-update.mjs update.mjs ./
-COPY export/*.mjs export/odds-snippet.js ./export/
+COPY export/*.mjs ./export/
 COPY public/ ./public/
 COPY demo/data.json ./demo/
 RUN mkdir /data && chown node:node /data

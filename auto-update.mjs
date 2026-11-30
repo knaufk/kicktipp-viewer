@@ -1,12 +1,12 @@
 // Wird vom Server (server.mjs) alle 15 Minuten gestartet. Aktualisiert die Daten nur, wenn nötig:
 //  - nach Spielende (Anstoß + 2 h) bis das Ergebnis in data.json steht: öffentlicher Export (kein Login)
-//  - mit --daily (oder ohne data.json): alles; Quoten nur mit KICKTIPP_EMAIL/KICKTIPP_PASSWORD
+//  - mit --daily (oder ohne data.json): alles; Quoten von football-data.co.uk nur mit ODDS_LEAGUE
 // Aufruf: node auto-update.mjs [--daily]
 import './export/time.mjs';
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { DATA_FILE, hasLogin } from './export/config.mjs';
+import { DATA_FILE, oddsLeague } from './export/config.mjs';
 import { endOf } from './export/time.mjs';
 
 const run = script => spawnSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url))], { stdio: 'inherit' }).status;
@@ -25,7 +25,10 @@ if (!daily && !pending.length) {
   process.exit(0);
 }
 console.error(`${new Date().toISOString()} ${!data ? 'erste Aktualisierung' : daily ? 'tägliche Aktualisierung' : `${pending.length} Spiel(e) ohne Ergebnis`}`);
-// Fehlschlag beim Quotenabruf (z. B. Login) blockiert den Export nicht; die alten Quoten bleiben
-if (daily && hasLogin() && run('./export/fetch-odds.mjs') !== 0) console.error('Quotenabruf fehlgeschlagen, exportiere mit gespeicherten Quoten');
-else if (daily && !hasLogin()) console.error('Keine Kicktipp-Zugangsdaten gesetzt, Quoten werden nicht aktualisiert');
+// Quoten brauchen die Anstoßzeiten aus data.json, daher beim allerersten Lauf zuerst exportieren.
+// Fehlschlag beim Quotenabruf blockiert den Export nicht; die gespeicherten Quoten bleiben.
+if (daily && oddsLeague()) {
+  if (!data && run('./export/export.mjs') !== 0) process.exit(1);
+  if (run('./export/fetch-odds.mjs') !== 0) console.error('Quotenabruf fehlgeschlagen, exportiere mit gespeicherten Quoten');
+} else if (daily) console.error('ODDS_LEAGUE nicht gesetzt, keine Quoten');
 process.exit(run('./export/export.mjs') ?? 1);

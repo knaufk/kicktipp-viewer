@@ -15,8 +15,10 @@ const get = async url => {
   return res.text();
 };
 
+// Nur Endstände (kicktipp-abpfiff); Live-Zwischenstände (kicktipp-liveergebnis) gelten als noch kein Ergebnis,
+// sonst bliebe ein während des Spiels exportierter Zwischenstand bis zur nächsten täglichen Aktualisierung stehen.
 function parseScore(html) {
-  const m = html.match(/kicktipp-heim">(\d+)<.*?kicktipp-gast">(\d+)</s);
+  const m = html.match(/kicktipp-abpfiff">.*?kicktipp-heim">(\d+)<.*?kicktipp-gast">(\d+)</s);
   return m ? [Number(m[1]), Number(m[2])] : null;
 }
 
@@ -42,7 +44,7 @@ function parseMatchday(html, matchday) {
       const tip = text(cell.replace(/<sub.*?<\/sub>/s, '')).match(/^(\d+):(\d+)$/);
       if (!m || !tip) continue;
       const p = cell.match(/<sub class="p">(\d+)<\/sub>/);
-      tips.push({ player: pid, match: m.id, tip: [Number(tip[1]), Number(tip[2])], points: p ? Number(p[1]) : m.result ? 0 : null });
+      tips.push({ player: pid, match: m.id, tip: [Number(tip[1]), Number(tip[2])], points: !m.result ? null : p ? Number(p[1]) : 0 });
     }
   }
   return { matches, players, tips };
@@ -65,7 +67,7 @@ for (let d = 1; d <= days; d++) {
 }
 out.players = [...seen.values()];
 
-// Optional: Quoten aus odds.json (erzeugt von fetch-odds.mjs oder odds-snippet.js) anhand Spieltag + Teams zuordnen
+// Optional: Quoten aus odds.json (erzeugt von fetch-odds.mjs) anhand Spieltag + Teams zuordnen
 try {
   const odds = JSON.parse(await readFile(ODDS_FILE, 'utf8'));
   const byKey = new Map(odds.map(o => [`${o.matchday}|${o.home}|${o.away}`, { h: o.h, d: o.d, a: o.a }]));

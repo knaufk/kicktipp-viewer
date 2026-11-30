@@ -17,7 +17,8 @@ export function slug() {
   return s;
 }
 
-export const hasLogin = () => Boolean(process.env.KICKTIPP_EMAIL && process.env.KICKTIPP_PASSWORD);
+// Liga-Kürzel bei football-data.co.uk für die Wettquoten (z. B. D1 = Bundesliga); ohne gibt es keine Quoten
+export const oddsLeague = () => process.env.ODDS_LEAGUE?.trim() || null;
 
 // Höflich zu Kicktipp: erkennbarer User-Agent und kurze Pause vor jeder Anfrage
 export const USER_AGENT = 'kicktipp-viewer (+https://github.com/knaufk/kicktipp-viewer)';
