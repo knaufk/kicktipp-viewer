@@ -73,6 +73,9 @@ td b{font-weight:700}
 .p0{background:var(--p0)}.p2{background:var(--p2)}.p3{background:var(--p3)}.p4{background:var(--p4);color:#fff;font-weight:600}
 td sub{font-size:10px;opacity:.75;vertical-align:baseline;margin-left:1px}
 .miss{color:var(--muted)}
+th[data-sort]{cursor:pointer;user-select:none}
+@media (hover:hover){th[data-sort]:hover{color:var(--text)}}
+th[data-sort=asc]::after{content:' ▲'}th[data-sort=desc]::after{content:' ▼'}th[data-sort=asc],th[data-sort=desc]{color:var(--text)}
 tr.bot td{font-style:italic;border-top:1px dashed var(--line)}
 tr.bot td:not(.p2,.p3,.p4,[style]){color:var(--muted)}
 tr.bot td:first-child:not(:empty)::after,tr.bot td:first-child:empty+td::after{content:'Referenz';margin-left:8px;padding:1px 6px;border:1px solid var(--line);border-radius:999px;font:600 10.5px/1.4 var(--body);font-style:normal;letter-spacing:.04em;text-transform:uppercase;vertical-align:1px}
@@ -239,6 +242,33 @@ const stack = t => {
   [...t.rows].slice(1).forEach(r => [...r.cells].forEach((c, i) => c.dataset.l = head[i]));
   t.classList.add('stack'); return t;
 };
+// Tabelle per Klick auf eine Spaltenüberschrift sortieren (erneuter Klick dreht die Richtung).
+// Jede Zeile trägt ihre Sortierwerte in tr.keys; Text zuerst aufsteigend, Zahlen absteigend; leere Werte immer ans Ende.
+// state ({ col, dir }) kann der Aufrufer behalten, damit die Sortierung ein Neuzeichnen übersteht.
+function sortable(t, state = {}) {
+  const [head, ...rows] = t.rows;
+  rows.forEach((r, i) => r.idx = i);
+  const cmp = (a, b) => {
+    const x = a.keys[state.col], y = b.keys[state.col];
+    if (x == null || y == null) return (x == null) - (y == null) || a.idx - b.idx;
+    const c = typeof x === 'string' ? x.localeCompare(y, 'de') : x - y;
+    return (state.dir === 'asc' ? c : -c) || a.idx - b.idx;
+  };
+  const apply = () => {
+    [...head.cells].forEach((th, i) => th.dataset.sort = i === state.col ? state.dir : '');
+    if (state.col != null) [...rows].sort(cmp).forEach(r => r.parentNode.append(r));
+  };
+  [...head.cells].forEach((th, i) => {
+    th.title = th.title ? th.title + ' (Klick sortiert)' : 'Klick sortiert';
+    th.onclick = () => {
+      if (state.col === i) state.dir = state.dir === 'asc' ? 'desc' : 'asc';
+      else Object.assign(state, { col: i, dir: rows.some(r => typeof r.keys[i] === 'string') ? 'asc' : 'desc' });
+      apply();
+    };
+  });
+  apply();
+  return t;
+}
 const pcls = c => ({ exact: 'p4', diff: 'p3', tend: 'p2', miss: 'p0' })[c] ?? '';
 const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 // Gängige Vereinskürzel; unbekannte Teams fallen auf die ersten drei Buchstaben zurück
@@ -658,7 +688,8 @@ const views = {
     const row = (name, days, total, w) => {
       const tr = $('tr', null, `<td>${name}</td>`);
       days.forEach(v => { const td = $('td', null, v); td.style.backgroundColor = `color-mix(in srgb, var(--accent) ${Math.round(v / max * 85)}%, transparent)`; tr.append(td); });
-      tr.append($('td', null, `<b>${total}</b>`), $('td', null, w)); return tr;
+      tr.append($('td', null, `<b>${total}</b>`), $('td', null, w));
+      tr.keys = [name, ...days, total, typeof w === 'number' ? w : null]; return tr;
     };
     // Quotenbot nach Punkten einsortieren (bei Gleichstand hinter den Spielern)
     const botDays = playedDays.map(d => finished.filter(m => m.matchday === d).reduce((s, m) => s + (botTips.get(m.id)?.points || 0), 0));
@@ -671,7 +702,7 @@ const views = {
       t.append(row(p.name, per.get(p.id), cum.get(p.id).at(-1), wins.get(p.id).at(-1)));
     });
     if (!botDone) addBot();
-    card.append(t);
+    card.append(sortable(t));
     if (hasOdds) card.append($('p', 'note', `${BOT} (Referenz, zählt nicht zur Wertung): tippt immer den Quotenfavoriten – Heimsieg 2:1, Remis 1:1, Auswärtssieg 1:2. Spiele ohne Quote tippt er nicht.`));
     return card;
   },
@@ -682,6 +713,7 @@ const views = {
     sel.value = playedDays.at(-1) ?? days[0];
     const bar = $('div', 'row'); bar.append(sel); root.append(bar);
     const card = $('div', 'card'); root.append(card);
+    const sortState = {};                                  // bleibt beim Wechsel des Spieltags erhalten
     const draw = () => {
       const ms = D.matches.filter(m => m.matchday == sel.value);
       const t = $('table');
@@ -690,12 +722,14 @@ const views = {
         let sum = 0; const tr = $('tr', null, `<td>${p.name}</td>`);
         ms.forEach(m => { const x = tipOf.get(p.id + ':' + m.id); const td = $('td', x ? pcls(x.cat) : 'miss', x ? x.tip.join(':') + (x.points ? `<sub> ${x.points}</sub>` : '') : '–'); sum += x?.points || 0; tr.append(td); });
         tr.append($('td', null, `<b>${sum}</b>`)); t.append(tr);
+        tr.keys = [p.name, ...ms.map(m => tipOf.get(p.id + ':' + m.id)?.points ?? null), sum];
       });
-      if (!hasOdds) return card.replaceChildren(t);
+      if (!hasOdds) return card.replaceChildren(sortable(t, sortState));
       let botSum = 0; const btr = $('tr', 'bot', `<td>${BOT}</td>`);
       ms.forEach(m => { const x = botTips.get(m.id); btr.append($('td', x ? pcls(x.cat) : 'miss', x ? x.tip.join(':') + (x.points ? `<sub> ${x.points}</sub>` : '') : '–')); botSum += x?.points || 0; });
       btr.append($('td', null, `<b>${botSum}</b>`)); t.append(btr);
-      card.replaceChildren(t);
+      btr.keys = [BOT, ...ms.map(m => botTips.get(m.id)?.points ?? null), botSum];
+      card.replaceChildren(sortable(t, sortState));
     };
     sel.onchange = draw; draw(); return root;
   },
